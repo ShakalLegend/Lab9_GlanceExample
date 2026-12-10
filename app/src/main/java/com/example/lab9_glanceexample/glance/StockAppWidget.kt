@@ -2,9 +2,8 @@ package com.example.lab9_glanceexample.glance
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState // Добавлен импорт
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -12,6 +11,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Column
 import androidx.glance.layout.fillMaxSize
@@ -19,15 +19,41 @@ import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import java.text.NumberFormat // Добавлен импорт
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import kotlin.time.Duration.Companion.seconds
 
 class StockAppWidget : GlanceAppWidget() {
+    // 1. Возвращаем переменную для хранения задачи (джобы)
+    private var job: Job? = null
 
-
+    // 2. Возвращаем метод provideGlance, который запускает таймер
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        if (job == null) {
+            job = startUpdateJob(
+                timeInterval = 20.seconds.inWholeMilliseconds, // 20 секунд
+                context = context
+            )
+        }
+
         provideContent {
             GlanceTheme {
                 GlanceContent()
+            }
+        }
+    }
+
+    // 3. Возвращаем функцию бесконечного цикла обновления
+    private fun startUpdateJob(timeInterval: Long, context: Context): Job {
+        return CoroutineScope(Dispatchers.Default).launch {
+            while (true) {
+                PriceDataRepo.update() // Обновляем данные из сети/БД
+                StockAppWidget().updateAll(context) // Перерисовываем виджет
+                delay(timeInterval) // Ждем 20 секунд
             }
         }
     }
@@ -44,11 +70,11 @@ class StockAppWidget : GlanceAppWidget() {
             fontWeight = FontWeight.Bold,
             color = color
         )
+
         Text(PriceDataRepo.ticker, style = TextStyle(
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold
         ))
-
 
         val formatter = NumberFormat.getNumberInstance()
         formatter.maximumFractionDigits = 2
@@ -59,7 +85,6 @@ class StockAppWidget : GlanceAppWidget() {
 
     @Composable
     fun GlanceContent() {
-
         val stateCount by PriceDataRepo.currentPrice.collectAsState()
         Small(stateCount)
     }
